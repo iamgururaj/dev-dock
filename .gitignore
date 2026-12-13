@@ -6,3 +6,5 @@ out
 temp
 # TypeScript incremental build info
 *.tsbuildinfo
+
+.trash-probe-*/

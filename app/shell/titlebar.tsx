@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { useWindowStore } from './window-store'
 import { useThemeStore } from './theme-store'
 import { TitlebarMenu } from './titlebar-menu'
-import { PiTerminalWindowFill } from 'react-icons/pi'
+import { PiStackFill } from 'react-icons/pi'
 
 /**
  * Custom window titlebar: core shell chrome, styled with Tailwind on the theme tokens (no legacy
@@ -40,7 +40,7 @@ export function Titlebar({ title = 'Electron Blueprint' }: { title?: string }) {
       <div className="flex items-center gap-2.5 pl-3 [-webkit-app-region:no-drag]">
         {!isMac && (
           <span className="bg-brand-gradient flex size-6 items-center justify-center rounded-md">
-            <PiTerminalWindowFill aria-hidden="true" className="size-4.5 text-white" />
+            <PiStackFill aria-hidden="true" className="size-4.5 text-primary-foreground" />
           </span>
         )}
         {menuVisible && <TitlebarMenu />}

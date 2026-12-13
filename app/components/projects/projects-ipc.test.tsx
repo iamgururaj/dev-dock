@@ -73,12 +73,12 @@ describe('Project IPC boundary', () => {
     mocks.readFile.mockResolvedValue(JSON.stringify([project]))
     mocks.lstat.mockResolvedValue({ isSymbolicLink: () => false })
     mocks.trashItem.mockRejectedValue(new Error('Operation was aborted'))
-    await expect(caller().delete({ id: project.id })).rejects.toThrow('Restart the scaffolder')
+    await expect(caller().delete({ id: project.id })).rejects.toThrow('Restart DevDock')
     expect(mocks.writeFile).not.toHaveBeenCalled()
   })
   it('counts an ASAR as one physical file without opening it as a directory', async () => {
     const path = resolve('archive-fixture')
-    const project = { id: '123e4567-e89b-42d3-a456-426614174000', name: 'archive-fixture', path }
+    const project = { id: '123e4567-e89b-42d3-a456-426614174000', name: 'archive-fixture', path, scaffolded: true }
     mocks.readFile.mockResolvedValue(JSON.stringify([project]))
     mocks.lstat.mockImplementation(async (target) => ({
       isDirectory: () => target === path,
@@ -92,14 +92,14 @@ describe('Project IPC boundary', () => {
         yield { name: 'default_app.asar' }
       })()
     )
-    expect(await caller().list()).toEqual([{ ...project, folderCreatedAt: null, sizeBytes: 110835 }])
+    expect(await caller().list()).toEqual([{ ...project, folderCreatedAt: null, sizeBytes: 110835, githubUrl: null }])
     expect(mocks.opendir).toHaveBeenCalledTimes(1)
     expect(mocks.opendir).toHaveBeenCalledWith(path)
   })
   it('measures nested files, skips links, and reads folder creation independently of scaffold creation', async () => {
     const path = resolve('metadata-fixture')
     const folderDate = new Date('2026-01-02T03:04:05Z')
-    const project = { id: '123e4567-e89b-42d3-a456-426614174000', name: 'metadata-fixture', path }
+    const project = { id: '123e4567-e89b-42d3-a456-426614174000', name: 'metadata-fixture', path, scaffolded: true }
     mocks.readFile.mockResolvedValue(JSON.stringify([project]))
     mocks.lstat.mockImplementation(async (target) => ({
       isDirectory: () => target === path || target === resolve(path, 'nested'),
@@ -115,10 +115,10 @@ describe('Project IPC boundary', () => {
       })()
     )
     expect(await caller().list()).toEqual([
-      { ...project, folderCreatedAt: folderDate.toISOString(), sizeBytes: 1_500_000 },
+      { ...project, folderCreatedAt: folderDate.toISOString(), sizeBytes: 1_500_000, githubUrl: null },
     ])
     mocks.lstat.mockRejectedValue(new Error('Missing folder'))
-    expect(await caller().list()).toEqual([{ ...project, folderCreatedAt: null, sizeBytes: null }])
+    expect(await caller().list()).toEqual([{ ...project, folderCreatedAt: null, sizeBytes: null, githubUrl: null }])
   })
   it('retries a busy Electron folder before removing its registry entry', async () => {
     const project = {
@@ -186,6 +186,8 @@ describe('Project IPC boundary', () => {
   })
   it('clones the fixed repository into the picked parent and persists without starting npm by default', async () => {
     const api = caller()
+    const imported = { id: '123e4567-e89b-42d3-a456-426614174000', name: 'imported', path: resolve('imported') }
+    mocks.readFile.mockResolvedValue(JSON.stringify([imported]))
     await api.pickDestination()
     const result = await api.clone({ name: 'my-app', runDev: false })
     expect(mocks.execFile).toHaveBeenCalledWith(
@@ -194,11 +196,20 @@ describe('Project IPC boundary', () => {
       expect.objectContaining({ windowsHide: true }),
       expect.any(Function)
     )
-    expect(mocks.writeFile).toHaveBeenCalledWith(
-      expect.stringContaining('projects.json.tmp'),
-      expect.stringContaining('my-app'),
-      'utf8'
+    const [file, saved, encoding] = mocks.writeFile.mock.calls[0]
+    expect(file).toContain('projects.json.tmp')
+    expect(encoding).toBe('utf8')
+    expect(JSON.parse(saved)).toEqual([imported, { ...result.project, scaffolded: true }])
+    mocks.readFile.mockResolvedValue(saved)
+    mocks.execFile.mockImplementationOnce((_file, _args, _options, callback) =>
+      callback(null, {
+        stdout:
+          'remote.upstream.url https://github.com/example/upstream.git\nremote.origin.url git@github.com:example/my-app.git\n',
+      })
     )
+    expect(await api.list()).toEqual([
+      { ...result.project, folderCreatedAt: null, sizeBytes: null, githubUrl: 'https://github.com/example/my-app' },
+    ])
     expect(mocks.rename).toHaveBeenCalled()
     expect(mocks.spawn).not.toHaveBeenCalled()
   })

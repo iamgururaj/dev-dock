@@ -18,7 +18,7 @@ export function Sidebar({ active, onSelect }: { active: string; onSelect: (id: s
           )}
         >
           <FolderGit2 className="size-3.5 flex-none text-brand" />
-          Project Scaffolder
+          Project Starter
         </button>
         {STACK.map((entry) => {
           const isActive = active === entry.id

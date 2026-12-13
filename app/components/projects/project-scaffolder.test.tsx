@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   picker: vi.fn(),
   refetch: vi.fn(),
   delete: vi.fn(),
-  projects: [] as { id: string; name: string; path: string }[],
+  openUrl: vi.fn(),
+  projects: [] as { id: string; name: string; path: string; githubUrl?: string }[],
 }))
 vi.mock('@/conveyor/client', () => ({
   conveyor: {
@@ -18,6 +19,7 @@ vi.mock('@/conveyor/client', () => ({
       clone: mocks.clone,
       delete: mocks.delete,
     },
+    workspace: { openUrl: mocks.openUrl },
   },
 }))
 import { ProjectScaffolder } from './project-scaffolder'
@@ -42,7 +44,8 @@ it('defaults to no commands and forwards the checkbox through the typed clone ca
     await act(async () => checkbox.click())
     await act(async () => scaffold.click())
     expect(mocks.clone).toHaveBeenLastCalledWith({ name: 'my-electron-app', runDev: true })
-    expect(container.querySelectorAll('th')).toHaveLength(8)
+    expect(container.querySelectorAll('th')).toHaveLength(9)
+    expect(container.textContent).toContain('GitHub Repository')
   } finally {
     await act(async () => root.unmount())
     container.remove()
@@ -50,7 +53,8 @@ it('defaults to no commands and forwards the checkbox through the typed clone ca
 })
 
 it('shows delete progress in its row and finishes without waiting for size refresh', async () => {
-  mocks.projects = [{ id: 'project-id', name: 'delete-me', path: 'C:\\Projects\\delete-me' }]
+  const githubUrl = 'https://github.com/example/delete-me'
+  mocks.projects = [{ id: 'project-id', name: 'delete-me', path: 'C:\\Projects\\delete-me', githubUrl }]
   let finish!: () => void
   mocks.delete.mockReturnValue(
     new Promise<void>((resolve) => {
@@ -62,6 +66,11 @@ it('shows delete progress in its row and finishes without waiting for size refre
   const root = createRoot(container)
   try {
     await act(async () => root.render(<ProjectScaffolder />))
+    const github = container.querySelector(
+      '[aria-label="Open GitHub repository example/delete-me"]'
+    ) as HTMLButtonElement
+    await act(async () => github.click())
+    expect(mocks.openUrl).toHaveBeenCalledWith(githubUrl)
     await act(async () => (container.querySelector('[aria-label="Delete delete-me"]') as HTMLButtonElement).click())
     expect(container.textContent).toContain('Moving to trash…')
     expect(container.querySelector('button[type="submit"] .animate-spin')).toBeNull()

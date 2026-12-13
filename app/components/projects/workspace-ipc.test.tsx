@@ -6,6 +6,7 @@ import { createCaller, type Router } from 'electron-conveyor/define'
 import type { AppContext } from '@/conveyor/init'
 
 const state = vi.hoisted(() => ({ data: '', selected: '' }))
+vi.mock('original-fs', () => import('node:fs'))
 vi.mock('electron', () => ({
   app: { getPath: () => state.data, getAppPath: () => process.cwd(), on: vi.fn() },
   dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [state.selected] }) },
@@ -52,6 +53,7 @@ describe('workspace IPC', () => {
     await caller().register({ scan: false })
     const [project] = JSON.parse(await readFile(join(state.data, 'projects.json'), 'utf8'))
     await import('node:fs/promises').then((fs) => fs.writeFile(join(state.selected, 'marker'), 'content'))
+    expect(await caller().size(project.id)).toBe(7)
     await caller().relocate({ id: project.id, name: 'renamed', move: false })
     const parent = join(state.data, 'destination')
     await mkdir(parent)

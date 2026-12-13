@@ -7,17 +7,18 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { command, defineModule, query, middleware } from '../init'
 import { openProjectTerminal, executionStates } from '../../lib/main/project-terminal'
+import { folderDetails } from '../../lib/main/project-folder'
+import { githubRepositoryUrl } from '../../lib/main/github-repository'
 
 const REPOSITORY = 'https://github.com/iamgururaj/electron-blueprint.git'
-// Electron's patched fs treats .asar files as directories and caches open archive
-// handles. Inspect physical files so size scans cannot lock projects against trashing.
-const { readFile, writeFile, rename, realpath, stat, lstat, opendir } = filesystem
+const { readFile, writeFile, rename, realpath, stat, lstat } = filesystem
 const run = promisify(execFile)
 const projectSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
   path: z.string(),
   createdAt: z.string().optional(),
+  scaffolded: z.literal(true).optional(),
 })
 type Project = z.infer<typeof projectSchema>
 const destinations = new Map<number, string>()
@@ -48,32 +49,9 @@ async function launchTerminal(project: Project, dev: boolean) {
   await openProjectTerminal(project.id, cwd, dev, app.getPath('userData'))
 }
 
-async function directorySize(path: string): Promise<number> {
-  let bytes = 0
-  const directory = await opendir(path)
-  for await (const entry of directory) {
-    const child = join(path, entry.name)
-    const info = await lstat(child)
-    if (info.isSymbolicLink()) continue
-    if (info.isDirectory()) bytes += await directorySize(child)
-    else if (info.isFile()) bytes += info.size
-  }
-  return bytes
-}
-
 async function projectDetails(project: Project) {
-  let folderCreatedAt: string | null = null
-  let sizeBytes: number | null = null
-  try {
-    const info = await lstat(project.path)
-    if (info.isDirectory() && !info.isSymbolicLink()) {
-      folderCreatedAt = info.birthtimeMs > 0 ? info.birthtime.toISOString() : null
-      sizeBytes = await directorySize(project.path)
-    }
-  } catch {
-    // Missing or unreadable folders remain visible with unavailable metadata.
-  }
-  return { ...project, folderCreatedAt, sizeBytes }
+  const { folderCreatedAt, sizeBytes } = await folderDetails(project.path)
+  return { ...project, folderCreatedAt, sizeBytes, githubUrl: await githubRepositoryUrl(project.path) }
 }
 
 async function releaseProjectElectron(path: string) {
@@ -100,7 +78,9 @@ export const projectsModule = defineModule({
   executions: projectQuery(() => executionStates()),
   list: projectQuery(async () => {
     const details: Awaited<ReturnType<typeof projectDetails>>[] = []
-    for (const project of await listProjects()) details.push(await projectDetails(project))
+    for (const project of await listProjects()) {
+      if (project.scaffolded) details.push(await projectDetails(project))
+    }
     return details
   }),
   pickDestination: projectCommand(async ({ ctx }) => {
@@ -144,7 +124,13 @@ export const projectsModule = defineModule({
             'Clone failed. Check Git and your network connection. A partial folder may remain; choose a new name or remove it before retrying.'
           )
         }
-        const project = { id: randomUUID(), name: basename(path), path, createdAt: new Date().toISOString() }
+        const project: Project = {
+          id: randomUUID(),
+          name: basename(path),
+          path,
+          createdAt: new Date().toISOString(),
+          scaffolded: true,
+        }
         const file = join(app.getPath('userData'), 'projects.json')
         await writeFile(`${file}.tmp`, JSON.stringify([...projects, project], null, 2), 'utf8')
         await rename(`${file}.tmp`, file)
@@ -172,7 +158,7 @@ export const projectsModule = defineModule({
       const path = resolve(project.path)
       const appPath = relative(path, app.getAppPath())
       if (appPath === '' || (!appPath.startsWith('..') && !isAbsolute(appPath))) {
-        throw new Error('Cannot delete the folder containing the running scaffolder.')
+        throw new Error('Cannot delete the folder containing the running DevDock app.')
       }
       if (!isAbsolute(project.path) || path === parse(path).root || basename(path) !== project.name) {
         throw new Error('Unsafe project folder. Deletion refused.')
@@ -194,7 +180,7 @@ export const projectsModule = defineModule({
         const code = (error as NodeJS.ErrnoException).code
         if (error instanceof Error && /operation was aborted/i.test(error.message)) {
           throw new Error(
-            'Windows could not move this folder to the Recycle Bin. Restart the scaffolder to release any previously opened archives, close apps using the folder, then retry Delete. The project remains listed.'
+            'Windows could not move this folder to the Recycle Bin. Restart DevDock to release any previously opened archives, close apps using the folder, then retry Delete. The project remains listed.'
           )
         }
         if (['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(code ?? '')) {

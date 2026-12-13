@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { command, query, middleware, defineModule } from '../init'
 import { openProjectTerminal } from '../../lib/main/project-terminal'
+import { folderDetails } from '../../lib/main/project-folder'
+import { githubRepositoryUrl } from '../../lib/main/github-repository'
 
 const trusted = middleware(({ ctx, next }) => {
   if (!ctx.window || ctx.sender.isDestroyed() || ctx.event.senderFrame !== ctx.sender.mainFrame)
@@ -93,7 +95,7 @@ async function details(p: Project) {
     /* Folder may be offline. */
   }
   const c = await config(p.id)
-  return { ...p, branch, changes, stack, lastOpened: c.lastOpened }
+  return { ...p, branch, changes, stack, lastOpened: c.lastOpened, githubUrl: await githubRepositoryUrl(p.path) }
 }
 async function stop(key: string) {
   const entry = running.get(key)
@@ -232,6 +234,10 @@ export const workspaceModule = defineModule({
       registry(),
       (await projects()).filter((p) => p.id !== input)
     )
+  }),
+  size: qry(id, async ({ input }) => {
+    const { path } = await project(input)
+    return (await folderDetails(path)).sizeBytes
   }),
   get: qry(id, async ({ input }) => {
     await project(input)

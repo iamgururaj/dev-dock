@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '../ui/table'
+import { GitHubRepositoryLink } from './github-repository-link'
 
 export function ProjectScaffolder() {
   const projects = conveyor.projects.list.useQuery()
@@ -36,18 +37,18 @@ export function ProjectScaffolder() {
 
   return (
     <div className="w-full min-w-0 space-y-4 p-5">
-      <h1 className="text-lg font-semibold tracking-tight">Project Scaffolder</h1>
+      <h1 className="text-lg font-semibold tracking-tight">Project Starter</h1>
       <form
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault()
           if (busy || !destination || !validName) return
           void perform(async () => {
-            setMessage('Scaffolding…')
+            setMessage('Creating project…')
             const result = await conveyor.projects.clone({ name, runDev })
             await projects.refetch()
             await executions.refetch()
-            setMessage(result.warning ? `Scaffolded. ${result.warning}` : `Scaffolded ${result.project.name}.`)
+            setMessage(result.warning ? `Created. ${result.warning}` : `Created ${result.project.name}.`)
           }, 'scaffold')
         }}
       >
@@ -111,7 +112,7 @@ export function ProjectScaffolder() {
           </label>
           <Button type="submit" disabled={busy || !destination || !validName}>
             <FolderGit2 />
-            Scaffold
+            Create Project
           </Button>
         </div>
       </form>
@@ -126,7 +127,7 @@ export function ProjectScaffolder() {
       <section className="space-y-2" aria-labelledby="local-projects-heading">
         <div className="flex items-center justify-between">
           <h2 id="local-projects-heading" className="text-sm font-semibold">
-            Local Projects
+            Starter Projects
           </h2>
           <Button
             variant="ghost"
@@ -144,14 +145,15 @@ export function ProjectScaffolder() {
           </p>
         )}
         <div className="min-w-0 border border-border">
-          <Table className="w-full text-left text-xs [&_tr>:nth-child(n+6)]:sticky [&_tr>:nth-child(n+6)]:z-10 [&_tr>:nth-child(n+6)]:bg-background [&_tr>:nth-child(n+6)]:w-24 [&_tr>:nth-child(n+6)]:min-w-24 [&_tr>:nth-child(n+6)]:max-w-24 [&_tr>:nth-last-child(3)]:right-48 [&_tr>:nth-last-child(3)]:border-l [&_tr>:nth-last-child(2)]:right-24 [&_tr>:nth-child(8)]:right-0">
+          <Table className="w-full text-left text-xs [&_tr>:nth-last-child(-n+3)]:sticky [&_tr>:nth-last-child(-n+3)]:z-10 [&_tr>:nth-last-child(-n+3)]:bg-background [&_tr>:nth-last-child(-n+3)]:w-24 [&_tr>:nth-last-child(-n+3)]:min-w-24 [&_tr>:nth-last-child(-n+3)]:max-w-24 [&_tr>:nth-last-child(3)]:right-48 [&_tr>:nth-last-child(3)]:border-l [&_tr>:nth-last-child(2)]:right-24 [&_tr>:last-child]:right-0">
             <TableHeader className="bg-muted/50 text-muted-foreground">
               <TableRow>
                 {[
                   'Project Name',
                   'Folder Path',
+                  'GitHub Repository',
                   'Size (MB)',
-                  'Scaffold Created',
+                  'Project Created',
                   'Folder Created',
                   'Open Terminal',
                   'Run Dev',
@@ -192,6 +194,16 @@ export function ProjectScaffolder() {
                         <div className="truncate" title={project.path}>
                           {project.path}
                         </div>
+                      </TableCell>
+                      <TableCell className="max-w-56 px-2 py-1.5 text-muted-foreground">
+                        {project.githubUrl ? (
+                          <GitHubRepositoryLink
+                            url={project.githubUrl}
+                            onOpen={(url) => void perform(() => conveyor.workspace.openUrl(url))}
+                          />
+                        ) : (
+                          '—'
+                        )}
                       </TableCell>
                       <TableCell className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
                         {project.sizeBytes == null
@@ -267,8 +279,8 @@ export function ProjectScaffolder() {
                 })}
               {!projects.data?.some((project) => !deletedIds.includes(project.id)) && !projects.isError && (
                 <TableRow>
-                  <TableCell colSpan={8} className="px-2 py-3 text-center text-muted-foreground">
-                    {projects.isPending ? 'Loading…' : 'No local projects.'}
+                  <TableCell colSpan={9} className="px-2 py-3 text-center text-muted-foreground">
+                    {projects.isPending ? 'Loading…' : 'No starter projects.'}
                   </TableCell>
                 </TableRow>
               )}

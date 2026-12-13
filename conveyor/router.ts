@@ -1,3 +1,4 @@
+import { portsModule } from './modules/ports'
 import type { BrowserWindow } from 'electron'
 import { createRouter, devLogger } from 'electron-conveyor/main'
 import { windows, openAppWindow } from '@/lib/main/app'
@@ -21,6 +22,7 @@ export const router = createRouter(
     web: webModule,
     projects: projectsModule,
     workspace: workspaceModule,
+    ports: portsModule,
   },
   {
     createContext: () => ({ appStartedAt: APP_STARTED_AT, windows, openWindow: openAppWindow }),

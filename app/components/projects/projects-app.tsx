@@ -1,6 +1,9 @@
+import { Ports } from '../ports/ports'
+import { PiPlugs } from 'react-icons/pi'
 import { useEffect, useState } from 'react'
 import {
   PiSquaresFour,
+  PiStackFill,
   PiFolder,
   PiPlus,
   PiArrowLeft,
@@ -17,6 +20,7 @@ import { conveyor } from '@/conveyor/client'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { ProjectScaffolder } from './project-scaffolder'
+import { GitHubRepositoryLink } from './github-repository-link'
 
 type Item = { id: string; name: string; value: string }
 type Config = { commands: Item[]; urls: Item[]; notes: string; lastOpened?: string }
@@ -31,13 +35,20 @@ type Project = {
 }
 const blank: Config = { commands: [], urls: [], notes: '' }
 
+function ProjectSize({ id }: { id: string }) {
+  const { data, isPending } = conveyor.workspace.size.useQuery({ input: id, refetchOnWindowFocus: false })
+  if (isPending) return <>Calculating size…</>
+  if (data == null) return <>Size unavailable</>
+  return <>{(data / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 2 })} MB</>
+}
+
 export function ProjectsApp() {
   const list = conveyor.workspace.list.useQuery()
   const executions = conveyor.workspace.executions.useQuery({ refetchInterval: 1500 })
   const [selected, setSelected] = useState<string | null>(() => localStorage.getItem('devdock-last-project'))
-  const [screen, setScreen] = useState<'projects' | 'scaffolder'>('projects')
+  const [screen, setScreen] = useState<'projects' | 'scaffolder' | 'ports'>('projects')
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState('recent')
+  const [sort, setSort] = useState('name')
   const [error, setError] = useState('')
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
@@ -103,7 +114,7 @@ export function ProjectsApp() {
     <div className="flex h-full min-h-0">
       <aside className="flex w-52 shrink-0 flex-col border-r bg-card px-3 py-5">
         <div className="mb-7 px-2 text-base font-semibold tracking-tight">
-          <span className="text-brand">◆</span> DevDock
+          <PiStackFill aria-hidden="true" className="inline size-5 text-brand" /> DevDock
         </div>
         <nav aria-label="Main navigation" className="space-y-1 text-sm">
           <button
@@ -120,12 +131,20 @@ export function ProjectsApp() {
             className={`flex w-full items-center gap-3 px-3 py-2 text-left ${screen === 'scaffolder' ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted'}`}
             onClick={() => setScreen('scaffolder')}
           >
-            <PiFolder /> Project Scaffolder
+            <PiFolder /> Project Starter
+          </button>
+          <button
+            className={`flex w-full items-center gap-3 px-3 py-2 text-left ${screen === 'ports' ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted'}`}
+            onClick={() => setScreen('ports')}
+          >
+            <PiPlugs /> Ports
           </button>
         </nav>
       </aside>
       <main className="min-w-0 flex-1 overflow-auto">
-        {screen === 'scaffolder' ? (
+        {screen === 'ports' ? (
+          <Ports />
+        ) : screen === 'scaffolder' ? (
           <ProjectScaffolder />
         ) : (
           <div className="mx-auto max-w-7xl p-6 lg:p-8">
@@ -213,19 +232,34 @@ export function ProjectsApp() {
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {filtered.map((p) => (
                       <article key={p.id} className="min-w-0 border bg-card p-4">
-                        <button className="w-full text-left" onClick={() => open(p)}>
-                          <div className="flex items-center gap-3">
-                            <div className="flex size-10 items-center justify-center bg-brand-soft text-brand">
-                              <PiFolder size={20} />
-                            </div>
-                            <div className="min-w-0">
-                              <h2 className="truncate font-semibold">{p.name}</h2>
-                              <p className="truncate text-xs text-muted-foreground" title={p.path}>
-                                {p.path}
-                              </p>
-                            </div>
+                        <div className="relative flex items-center gap-3">
+                          <div className="flex size-10 shrink-0 items-center justify-center bg-brand-soft text-brand">
+                            <PiFolder size={20} />
                           </div>
-                        </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <h2 className="min-w-0 truncate font-semibold">
+                                <button
+                                  className="max-w-full truncate text-left before:absolute before:inset-0"
+                                  onClick={() => open(p)}
+                                >
+                                  {p.name}
+                                </button>
+                              </h2>
+                              {p.githubUrl && (
+                                <div className="relative shrink-0">
+                                  <GitHubRepositoryLink
+                                    url={p.githubUrl}
+                                    onOpen={(url) => void action(() => conveyor.workspace.openUrl(url))}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground" title={p.path}>
+                              {p.path}
+                            </p>
+                          </div>
+                        </div>
                         <div className="mt-5 flex flex-wrap gap-1.5 text-xs">
                           {p.stack.length ? (
                             p.stack.map((s) => (
@@ -356,14 +390,24 @@ export function ProjectsApp() {
                   <PiArrowLeft /> All projects
                 </button>
                 <header className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <h1 className="text-2xl font-semibold">{project.name}</h1>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <h1 className="min-w-0 text-2xl font-semibold">{project.name}</h1>
+                      {project.githubUrl && (
+                        <GitHubRepositoryLink
+                          url={project.githubUrl}
+                          onOpen={(url) => void action(() => conveyor.workspace.openUrl(url))}
+                        />
+                      )}
+                    </div>
                     <p className="mt-1 truncate text-sm text-muted-foreground" title={project.path}>
                       {project.path}
                     </p>
                     <p className="mt-2 text-xs text-muted-foreground">
                       {project.stack.join(' · ') || 'Stack not detected'} <span className="mx-2">/</span>{' '}
                       {project.branch ? `${project.branch} · ${project.changes} changes` : 'Git unavailable'}
+                      <span className="mx-2">/</span>
+                      <ProjectSize id={project.id} />
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
